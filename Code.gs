@@ -2,7 +2,7 @@
 var SUMMARY_SHEET = 'CC 취합';   // 취합본 (엑셀로 볼 화면)
 var RAW_SHEET = 'CC 원본';       // 전체 원본 (모든 항목 답변 포함)
 
-var CODE_VERSION = "v10-내역연동";
+var CODE_VERSION = "v11-이름검색";
 // 주소창에서 열면 버전이 보입니다. (새 버전 배포가 됐는지 확인용)
 // 삭제 테스트: 주소 뒤에 ?action=delete&id=<ID> 를 붙여 열면 삭제 결과(개수)가 표시됩니다.
 function doGet(e) {
@@ -23,7 +23,7 @@ function doGet(e) {
 }
 
 // ---------- 평가자별 제출내역 조회 (앱의 '제출 내역' 연동용) ----------
-function normEval(x) { return String(x || '').replace(/[\s()（）\-.]/g, '').toLowerCase(); }
+function normEval(x) { return String(x || '').replace(/[\d\s()（）\-.]/g, '').toLowerCase(); }   // 이름만 비교 (사번·괄호·공백 무시)
 
 function listByEvaluator(evaluator) {
   var key = normEval(evaluator);
