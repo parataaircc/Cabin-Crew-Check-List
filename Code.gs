@@ -2,7 +2,7 @@
 var SUMMARY_SHEET = 'CC 취합';   // 취합본 (엑셀로 볼 화면)
 var RAW_SHEET = 'CC 원본';       // 전체 원본 (모든 항목 답변 포함)
 
-var CODE_VERSION = "v6-정리";
+var CODE_VERSION = "v9-시트순서";
 // 주소창에서 열면 버전이 보입니다. (새 버전 배포가 됐는지 확인용)
 // 삭제 테스트: 주소 뒤에 ?action=delete&id=<ID> 를 붙여 열면 삭제 결과(개수)가 표시됩니다.
 function doGet(e) {
@@ -140,7 +140,17 @@ function makeSummaryRow(d, fails) {
           safe(d.evaluatorName), safe(d.id)];
 }
 
+// 시트 순서: 취합 = 첫 번째, 원본 = 두 번째
+function orderSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sum = ss.getSheetByName(SUMMARY_SHEET);
+  var raw = ss.getSheetByName(RAW_SHEET);
+  if (raw) { ss.setActiveSheet(raw); ss.moveActiveSheet(1); }
+  if (sum) { ss.setActiveSheet(sum); ss.moveActiveSheet(1); }   // 마지막에 취합을 맨 앞으로
+}
+
 function finishSummary(sum) {
+  orderSheets();
   var last = sum.getLastRow();
   if (last < 2) return;
   sum.getRange(2, 7, last - 1, 2).setWrap(true);
@@ -219,9 +229,32 @@ function applySummaryFormatting(sheet) {
   var rules = [
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo("FAIL").setFontColor("#C0392B").setBold(true).setRanges([overall]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo("PASS").setFontColor("#1E8E3E").setBold(true).setRanges([overall]).build(),
-    SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=LEN($H2)>0').setFontColor("#C0392B").setRanges([failCol]).build()
   ];
   sheet.setConditionalFormatRules(rules);
+  colorFailCodes(sheet);
+  alignSheet(sheet);
+}
+
+// Fail 항목: 각 줄의 맨 앞 문항번호(예: 1.3-2)만 빨강, 나머지 내용은 검정
+function colorFailCodes(sheet) {
+  var last = sheet.getLastRow();
+  if (last < 2) return;
+  var rng = sheet.getRange(2, 8, last - 1, 1);
+  var vals = rng.getValues();
+  var black = SpreadsheetApp.newTextStyle().setForegroundColor("#000000").setBold(false).build();
+  var red = SpreadsheetApp.newTextStyle().setForegroundColor("#C0392B").setBold(true).build();
+  var out = vals.map(function (r) {
+    var text = String(r[0] || "");
+    var b = SpreadsheetApp.newRichTextValue().setText(text).setTextStyle(0, text.length, black);
+    var pos = 0;
+    text.split("\n").forEach(function (line) {
+      var m = line.match(/^\S+/);
+      if (m) b.setTextStyle(pos, pos + m[0].length, red);
+      pos += line.length + 1;
+    });
+    return [b.build()];
+  });
+  rng.setRichTextValues(out);
 }
 
 // 원본: N / FAIL 빨강, PASS 초록 (항목 칸 + 종합평가 칸)
@@ -235,6 +268,22 @@ function applyRawFormatting(sheet, itemCount) {
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo("PASS").setFontColor("#1E8E3E").setBold(true).setRanges([items, overall]).build()
   ];
   sheet.setConditionalFormatRules(rules);
+  alignSheet(sheet);
+}
+
+// 가운데 정렬 (Fail 항목, Overall Comment 열만 왼쪽 정렬)
+function alignSheet(sheet) {
+  var width = sheet.getLastColumn();
+  if (width < 1) return;
+  var header = sheet.getRange(1, 1, 1, width).getValues()[0];
+  var rows = sheet.getMaxRows();
+  for (var c = 0; c < width; c++) {
+    var h = String(header[c]).trim();
+    var left = (h === 'Fail 항목' || h === 'Overall Comment');
+    sheet.getRange(1, c + 1, rows, 1)
+      .setHorizontalAlignment(left ? 'left' : 'center')
+      .setVerticalAlignment(left ? 'top' : 'middle');
+  }
 }
 
 
