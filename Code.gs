@@ -2,8 +2,20 @@
 var SUMMARY_SHEET = 'CC 취합';   // 취합본 (엑셀로 볼 화면)
 var RAW_SHEET = 'CC 원본';       // 전체 원본 (모든 항목 답변 포함)
 
+var CODE_VERSION = "v5-삭제진단";
+// 주소창에서 열면 버전이 보입니다. (새 버전 배포가 됐는지 확인용)
+// 삭제 테스트: 주소 뒤에 ?action=delete&id=<ID> 를 붙여 열면 삭제 결과(개수)가 표시됩니다.
 function doGet(e) {
-  return ContentService.createTextOutput("OK - OJT 저장 스크립트 정상 작동중").setMimeType(ContentService.MimeType.TEXT);
+  var p = (e && e.parameter) || {};
+  if (p.action === 'delete' && p.id) {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      var r = deleteSubmission(p.id);
+      return ContentService.createTextOutput("삭제 결과 - 원본: " + r.raw + "행, 취합: " + r.sum + "행 (" + CODE_VERSION + ")").setMimeType(ContentService.MimeType.TEXT);
+    } finally { lock.releaseLock(); }
+  }
+  return ContentService.createTextOutput("OK - 저장 스크립트 정상 작동중 (" + CODE_VERSION + ")").setMimeType(ContentService.MimeType.TEXT);
 }
 
 function doPost(e) {
@@ -38,9 +50,9 @@ function consentText(c) {
   return '';
 }
 
-// 원본 순서: 일자, FLT NO, LEG, 피평가자, 동의 여부, 종합평가, Overall Comment, (항목 순서대로), 평가자, 제출시각, ID
+// 원본 순서: 일자, FLT NO, LEG, 피평가자, 동의 여부, 종합평가, Overall Comment, (항목 순서대로), 평가자, ID
 var RAW_HEAD = ["일자","FLT NO","LEG","피평가자","동의 여부","종합평가","Overall Comment"];
-var RAW_TAIL = ["평가자","제출시각","ID"];
+var RAW_TAIL = ["평가자","ID"];
 // 취합 순서: 일자, FLT NO, LEG, 피평가자, 동의 여부, 종합평가, Overall Comment, Fail 항목, 평가자, ID
 var SUM_HEADERS = ["일자","FLT NO","LEG","피평가자","동의 여부","종합평가","Overall Comment","Fail 항목","평가자","ID"];
 var SUM_ID_COL = 10;
@@ -93,7 +105,7 @@ function saveSubmission(data) {
   var rawRow = [safe(dotDate(data.date)), safe(data.flightNo), safe(data.sector), safe(data.traineeName),
                 safe(consentText(data.consent)), safe(data.overall), safe(data.comments)];
   meta.forEach(function (m) { rawRow.push(answers[m.code] || ""); });
-  rawRow.push(safe(data.evaluatorName), safe(data.submittedAt), safe(data.id));
+  rawRow.push(safe(data.evaluatorName), safe(data.id));
   raw.appendRow(rawRow);
   hideIdColumn(raw);   // ID 열 숨김 (삭제/수정용)
   applyRawFormatting(raw, meta.length);
@@ -141,22 +153,25 @@ function finishSummary(sum) {
 
 // ---------- 삭제 ----------
 function deleteSubmission(id) {
-  if (!id) return;
+  if (!id) return { raw: 0, sum: 0 };
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  removeRowById(ss.getSheetByName(RAW_SHEET), id);
-  removeRowById(ss.getSheetByName(SUMMARY_SHEET), id);
+  var a = removeRowById(ss.getSheetByName(RAW_SHEET), id);
+  var b = removeRowById(ss.getSheetByName(SUMMARY_SHEET), id);
+  return { raw: a, sum: b };
 }
 
 // 1행 제목에서 "ID" 열을 찾아서, 그 열 값이 같은 행을 모두 삭제 (열 위치가 달라도 동작)
 function removeRowById(sheet, id) {
-  if (!sheet || sheet.getLastRow() < 2) return;
+  if (!sheet || sheet.getLastRow() < 2) return 0;
   var col = findCol(sheet, 'ID');
-  if (col < 0) return;
-  var target = String(id).trim();
-  var vals = sheet.getRange(2, col, sheet.getLastRow() - 1, 1).getValues();
+  if (col < 0) return 0;
+  var target = String(id).trim().replace(/^'/, '');
+  var vals = sheet.getRange(2, col, sheet.getLastRow() - 1, 1).getDisplayValues();
+  var n = 0;
   for (var i = vals.length - 1; i >= 0; i--) {
-    if (String(vals[i][0]).trim() === target) sheet.deleteRow(i + 2);
+    if (String(vals[i][0]).trim().replace(/^'/, '') === target) { sheet.deleteRow(i + 2); n++; }
   }
+  return n;
 }
 
 // ---------- 취합 탭 복구 ----------
