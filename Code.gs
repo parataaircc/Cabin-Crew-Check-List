@@ -2,7 +2,7 @@
 var SUMMARY_SHEET = 'CC 취합';   // 취합본 (엑셀로 볼 화면)
 var RAW_SHEET = 'CC 원본';       // 전체 원본 (모든 항목 답변 포함)
 
-var CODE_VERSION = "v9-시트순서";
+var CODE_VERSION = "v10-내역연동";
 // 주소창에서 열면 버전이 보입니다. (새 버전 배포가 됐는지 확인용)
 // 삭제 테스트: 주소 뒤에 ?action=delete&id=<ID> 를 붙여 열면 삭제 결과(개수)가 표시됩니다.
 function doGet(e) {
@@ -15,7 +15,46 @@ function doGet(e) {
       return ContentService.createTextOutput("삭제 결과 - 원본: " + r.raw + "행, 취합: " + r.sum + "행 (" + CODE_VERSION + ")").setMimeType(ContentService.MimeType.TEXT);
     } finally { lock.releaseLock(); }
   }
+  if (p.action === 'list') {
+    return ContentService.createTextOutput(JSON.stringify({ entries: listByEvaluator(p.evaluator) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
   return ContentService.createTextOutput("OK - 저장 스크립트 정상 작동중 (" + CODE_VERSION + ")").setMimeType(ContentService.MimeType.TEXT);
+}
+
+// ---------- 평가자별 제출내역 조회 (앱의 '제출 내역' 연동용) ----------
+function normEval(x) { return String(x || '').replace(/[\s()（）\-.]/g, '').toLowerCase(); }
+
+function listByEvaluator(evaluator) {
+  var key = normEval(evaluator);
+  if (!key) return [];
+  var raw = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(RAW_SHEET);
+  if (!raw || raw.getLastRow() < 2) return [];
+  var width = raw.getLastColumn();
+  var header = raw.getRange(1, 1, 1, width).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+  var ix = function (t) { return header.indexOf(t); };
+  var evCol = ix('평가자'), idCol = ix('ID');
+  if (evCol < 0 || idCol < 0) return [];
+  var rows = raw.getRange(2, 1, raw.getLastRow() - 1, width).getDisplayValues();
+  var cutoff = new Date().getTime() - 31 * 24 * 60 * 60 * 1000;
+  var out = [];
+  for (var r = rows.length - 1; r >= 0 && out.length < 200; r--) {
+    var row = rows[r];
+    if (normEval(row[evCol]) !== key || !row[idCol]) continue;
+    var m = String(row[ix('일자')]).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+    if (!m) continue;
+    var iso = m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+    if (new Date(iso + 'T12:00:00').getTime() < cutoff) continue;
+    var answers = {};
+    for (var c = RAW_HEAD.length; c < evCol; c++) { if (row[c]) answers[header[c]] = row[c]; }
+    out.push({
+      id: row[idCol], date: iso, flightNo: row[ix('FLT NO')], sector: row[ix('LEG')],
+      traineeName: row[ix('피평가자')], evaluatorName: row[evCol],
+      consent: row[ix('동의 여부')], overall: row[ix('종합평가')], comments: row[ix('Overall Comment')],
+      answers: answers
+    });
+  }
+  return out;
 }
 
 function doPost(e) {
