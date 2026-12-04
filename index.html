@@ -337,7 +337,7 @@
   });
 
   // ▼▼▼ 여기에 본인의 Apps Script 웹 앱 URL을 붙여넣으세요 ▼▼▼
-  const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyoxWaZeF1d0qk5KgI86Grsgp5DoDeay6lZh-cpHfloTm5Jsmd5xUsWb03QGfYUvJ2sUg/exec";
+  const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyVLlceJafAx9SckHqstpSxrfLcmzRmPJPqkHtqRpdzyZRvnN3YD8UxqYnjjl3iEkBGUg/exec";
   // ▲▲▲ 예: https://script.google.com/macros/s/AKfycb.../exec ▲▲▲
 
   const LS_HISTORY = "ccc_history_v1";
@@ -386,6 +386,43 @@
     if(state.history.length !== before) saveHistory();
   }
   function saveHistory(){ try{ localStorage.setItem(LS_HISTORY, JSON.stringify(state.history)); }catch(e){} }
+
+  // ---- 평가자별 제출내역 연동 (구글 시트에서 불러오기) ----
+  const LS_EVAL = LS_HISTORY.replace("history","myeval");
+  function normEval(x){ return String(x||"").replace(/[\s()（）\-.]/g,"").toLowerCase(); }
+  function loadMyEval(){
+    let v = ""; try{ v = localStorage.getItem(LS_EVAL) || ""; }catch(e){}
+    if(!v){ const h = state.history.find(x=>x.evaluatorName); if(h) v = h.evaluatorName; }
+    state.myEval = v;
+  }
+  function saveMyEval(v){ state.myEval = v; try{ localStorage.setItem(LS_EVAL, v); }catch(e){} }
+  async function syncFromSheet(manual){
+    const ev = (state.myEval||"").trim();
+    if(!ev){ if(manual) showToast("평가자(이름 사번)를 입력해주세요"); return; }
+    if(state.syncing) return;
+    state.syncing = true; if(state.tab==="history") render();
+    try{
+      const res = await fetch(WEBHOOK_URL + "?action=list&evaluator=" + encodeURIComponent(ev));
+      const data = await res.json();
+      if(!data || !Array.isArray(data.entries)) throw new Error("bad");
+      const ids = new Set(data.entries.map(e=>e.id));
+      const key = normEval(ev);
+      const now = Date.now();
+      // 시트에서 삭제된 기록은 목록에서도 제거 (방금 제출한 기록은 유지)
+      state.history = state.history.filter(h=>!(h.synced && h.id && normEval(h.evaluatorName)===key && !ids.has(h.id) && now-(h.ts||0) > 120000));
+      data.entries.forEach(e=>{
+        const ex = state.history.find(h=>h.id===e.id);
+        const ts = Date.parse((e.date||"") + "T12:00:00") || now;
+        const entry = { ...e, ts: ex ? ex.ts : ts, submittedAt: ex ? ex.submittedAt : (e.date||""), synced:true };
+        if(ex){ Object.assign(ex, entry); } else { state.history.push(entry); }
+      });
+      pruneOldHistory(); sortHistory(); saveHistory();
+      if(manual) showToast("시트에서 " + data.entries.length + "건을 불러왔어요");
+    }catch(err){
+      if(manual) showToast("불러오지 못했어요. 인터넷 연결과 스크립트 배포를 확인해주세요");
+    }
+    state.syncing = false; render();
+  }
   function saveDrafts(){ try{ localStorage.setItem(LS_DRAFTS, JSON.stringify(state.drafts)); }catch(e){} }
   function hasFormContent(){
     const h = state.header;
@@ -500,6 +537,7 @@
       payload.synced = synced;
       state.history = state.history.filter(x=>x.id!==payload.id); state.history.unshift(payload);
       pruneOldHistory(); sortHistory(); saveHistory();
+      if(payload.evaluatorName) saveMyEval(payload.evaluatorName);
       if(state.currentDraftId){
         state.drafts = state.drafts.filter(d=>d.id!==state.currentDraftId); saveDrafts();
       }
@@ -520,23 +558,6 @@
     state.currentDraftId = null; state.editingId = id;
     state.fieldErrors.clear(); state.itemErrors.clear(); state.lcError = false; state.consentError = false;
     state.tab = "form"; render();
-  }
-  function deleteLocalOnly(ts){
-    if(!confirm("이 기록을 앱 목록에서 삭제할까요?\n(이전 버전에서 제출한 기록이라 구글 시트의 내용은 자동으로 지워지지 않아요)")) return;
-    state.history = state.history.filter(x=>x.ts!==ts); saveHistory();
-    showToast("삭제 완료");
-  }
-  function deleteSubmitted(id){
-    const h = state.history.find(x=>x.id===id); if(!h) return;
-    if(!confirm("이 제출 내역을 삭제할까요?\n구글 시트의 평가 기록도 함께 삭제돼요.")) return;
-    fetch(WEBHOOK_URL, { method:"POST", mode:"no-cors", headers:{"Content-Type":"text/plain;charset=utf-8"},
-      body: JSON.stringify({ action:"delete", id:id }) })
-      .then(()=>{
-        state.history = state.history.filter(x=>x.id!==id); saveHistory();
-        if(state.editingId === id) resetForm();
-        showToast("삭제 완료");
-      })
-      .catch(()=>showToast("오프라인 상태라 삭제할 수 없어요. 온라인에서 다시 시도해주세요"));
   }
   function retrySubmission(ts){
     const p = state.history.find(h=>h.ts===ts); if(!p) return;
@@ -624,9 +645,14 @@
       <textarea id="comments" rows="8" placeholder="종합 의견을 입력하세요">${escapeHtml(state.comments)}</textarea></div></div>`;
     return html;
   }
+  function syncBar(){
+    return `<div class="card" style="margin-bottom:10px;"><div class="field" style="margin-bottom:8px;"><label>내 평가자 (이름 사번) — 같은 이름이면 어느 기기에서든 내역이 보여요</label>
+      <input id="my-eval" value="${escapeHtml(state.myEval||"")}" placeholder="예: 김파랑 (600000)" /></div>
+      <button type="button" id="sync-btn" class="copy-row-btn" style="width:100%;">${state.syncing?"불러오는 중…":"↻ 시트에서 불러오기"}</button></div>`;
+  }
   function renderHistory(){
-    if(!state.history.length) return `<div class="section"><div class="empty">아직 제출된 평가가 없어요.<br/>평가 탭에서 체크리스트를 작성해 제출해보세요.</div></div>`;
-    return `<div class="section">` + state.history.map(h=>`
+    if(!state.history.length) return `<div class="section">${syncBar()}<div class="empty">아직 제출된 평가가 없어요.<br/>평가 탭에서 체크리스트를 작성해 제출해보세요.</div></div>`;
+    return `<div class="section">` + syncBar() + state.history.map(h=>`
       <div class="history-item" style="display:flex; gap:10px; align-items:stretch;">
         <div style="flex:1; min-width:0;">
           <div class="row1"><span>${escapeHtml(h.traineeName||"피평가자 없음")} · ${escapeHtml(h.overall||"")}</span>
@@ -636,7 +662,6 @@
         </div>
         <div style="display:flex; flex-direction:column; gap:6px; flex-shrink:0; justify-content:center;">
           ${h.id?`<button class="copy-row-btn" data-edit="${h.id}" style="flex:none; padding:9px 16px;">수정</button>`:""}
-          <button class="retry-btn" ${h.id?`data-delhist="${h.id}"`:`data-delts="${h.ts}"`} style="flex:none; padding:9px 16px; color:var(--bad); border-style:solid;">삭제</button>
         </div>
       </div>`).join("") + `</div>`;
   }
@@ -655,7 +680,7 @@
     const root = document.getElementById("app-root");
     const done = answeredCount(), total = ITEMS.length, pct = Math.round(done/total*100);
     root.innerHTML = `
-      <div class="topbar"><div class="eyebrow">Parata Air · Cabin Crew</div><h1>Cabin Crew CHECK LIST (실무 평가)</h1>
+      <div class="topbar"><div class="eyebrow">Parata Air · Cabin Crew · v3</div><h1>Cabin Crew CHECK LIST (실무 평가)</h1>
       <div class="progress-row"><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
       <div class="progress-label">${done}/${total} 항목</div></div></div>
       <div class="tabs">
@@ -674,7 +699,12 @@
       state.tab = b.dataset.tab;
       if(state.tab==="history"){ pruneOldHistory(); sortHistory(); }
       render();
+      if(state.tab==="history") syncFromSheet(false);
     }));
+    const me = document.getElementById("my-eval");
+    if(me) me.addEventListener("input",()=>saveMyEval(me.value));
+    const syncBtn = document.getElementById("sync-btn");
+    if(syncBtn) syncBtn.addEventListener("click",()=>syncFromSheet(true));
     const dt = document.getElementById("date-toggle");
     if(dt) dt.addEventListener("click",()=>{
       state.datePickerOpen = !state.datePickerOpen;
@@ -711,15 +741,13 @@
     const dsb = document.getElementById("draft-save-btn"); if(dsb) dsb.addEventListener("click", manualSaveDraft);
     const ceb = document.getElementById("cancel-edit-btn");
     if(ceb) ceb.addEventListener("click",()=>{ resetForm(); state.tab = "history"; render(); });
-    root.querySelectorAll("[data-delts]").forEach(b=>b.addEventListener("click",()=>deleteLocalOnly(parseFloat(b.dataset.delts))));
     root.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>loadFromHistory(b.dataset.edit)));
-    root.querySelectorAll("[data-delhist]").forEach(b=>b.addEventListener("click",()=>deleteSubmitted(b.dataset.delhist)));
     root.querySelectorAll("[data-load]").forEach(b=>b.addEventListener("click",()=>loadDraft(b.dataset.load)));
     root.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>deleteDraft(b.dataset.del)));
     root.querySelectorAll("[data-ts]").forEach(b=>b.addEventListener("click",()=>retrySubmission(parseFloat(b.dataset.ts))));
   }
 
-  loadLocal(); render();
+  loadLocal(); loadMyEval(); render(); if(state.myEval) syncFromSheet(false);
   if('serviceWorker' in navigator){
     window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
   }
