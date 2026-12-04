@@ -394,7 +394,7 @@
   function saveMyEval(v){ state.myEval = v; }
   async function syncFromSheet(manual){
     const ev = (state.myEval||"").trim();
-    if(!ev){ if(manual) showToast("이름을 입력해주세요"); return; }
+    if(!ev){ state.histFilter = ""; render(); if(manual) showToast("전체 내역을 보여드려요"); return; }
     if(state.syncing) return;
     state.syncing = true; if(state.tab==="history") render();
     try{
@@ -413,11 +413,11 @@
         if(ex){ Object.assign(ex, entry); } else { state.history.push(entry); }
       });
       pruneOldHistory(); sortHistory(); saveHistory();
-      if(manual) showToast("시트에서 " + data.entries.length + "건을 불러왔어요");
+      if(manual) showToast(data.entries.length ? "시트에서 " + data.entries.length + "건을 불러왔어요" : "시트에 일치하는 내역이 없어요");
     }catch(err){
-      if(manual) showToast("불러오지 못했어요. 인터넷 연결과 스크립트 배포를 확인해주세요");
+      if(manual) showToast("시트에서 불러오지 못했어요 (이 기기의 내역만 검색했어요)");
     }
-    state.syncing = false; render();
+    state.syncing = false; state.histFilter = ev; render();
   }
   function saveDrafts(){ try{ localStorage.setItem(LS_DRAFTS, JSON.stringify(state.drafts)); }catch(e){} }
   function hasFormContent(){
@@ -533,6 +533,7 @@
       payload.synced = synced;
       state.history = state.history.filter(x=>x.id!==payload.id); state.history.unshift(payload);
       pruneOldHistory(); sortHistory(); saveHistory();
+      state.histFilter = "";   // 제출 후에는 전체 내역 표시
       if(state.currentDraftId){
         state.drafts = state.drafts.filter(d=>d.id!==state.currentDraftId); saveDrafts();
       }
@@ -641,13 +642,15 @@
     return html;
   }
   function syncBar(){
-    return `<div class="card" style="margin-bottom:10px;"><div class="field" style="margin-bottom:8px;"><label>이름 검색 — 이름을 입력하고 불러오기를 누르면 최근 한 달 제출 내역을 시트에서 가져와요</label>
+    return `<div class="card" style="margin-bottom:10px;"><div class="field" style="margin-bottom:8px;"><label>이름 검색 — 비워두고 검색하면 전체 내역이 보여요 (최근 한 달, 시트에서도 가져와요)</label>
       <input id="my-eval" value="${escapeHtml(state.myEval||"")}" placeholder="예: 김파랑A" /></div>
-      <button type="button" id="sync-btn" class="copy-row-btn" style="width:100%;">${state.syncing?"불러오는 중…":"↻ 시트에서 불러오기"}</button></div>`;
+      <button type="button" id="sync-btn" class="copy-row-btn" style="width:100%;">${state.syncing?"검색 중…":"검색"}</button></div>`;
   }
   function renderHistory(){
-    if(!state.history.length) return `<div class="section">${syncBar()}<div class="empty">아직 제출된 평가가 없어요.<br/>평가 탭에서 체크리스트를 작성해 제출해보세요.</div></div>`;
-    return `<div class="section">` + syncBar() + state.history.map(h=>`
+    if(!state.history.length && !state.histFilter) return `<div class="section">${syncBar()}<div class="empty">아직 제출된 평가가 없어요.<br/>평가 탭에서 체크리스트를 작성해 제출해보세요.</div></div>`;
+    const list = state.histFilter ? state.history.filter(h=>normEval(h.evaluatorName)===normEval(state.histFilter)) : state.history;
+    if(!list.length) return `<div class="section">${syncBar()}<div class="empty">내역이 없습니다.</div></div>`;
+    return `<div class="section">` + syncBar() + list.map(h=>`
       <div class="history-item" style="display:flex; gap:10px; align-items:stretch;">
         <div style="flex:1; min-width:0;">
           <div class="row1"><span>${escapeHtml(h.traineeName||"피평가자 없음")} · ${escapeHtml(h.overall||"")}</span>
@@ -696,7 +699,7 @@
       render();
     }));
     const me = document.getElementById("my-eval");
-    if(me) me.addEventListener("input",()=>saveMyEval(me.value));
+    if(me){ me.addEventListener("input",()=>saveMyEval(me.value)); me.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); syncFromSheet(true); } }); }
     const syncBtn = document.getElementById("sync-btn");
     if(syncBtn) syncBtn.addEventListener("click",()=>syncFromSheet(true));
     const dt = document.getElementById("date-toggle");
