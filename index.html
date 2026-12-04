@@ -404,8 +404,8 @@
       const ids = new Set(data.entries.map(e=>e.id));
       const key = normEval(ev);
       const now = Date.now();
-      // 시트에서 삭제된 기록은 목록에서도 제거 (방금 제출한 기록은 유지)
-      state.history = state.history.filter(h=>!(h.synced && h.id && normEval(h.evaluatorName)===key && !ids.has(h.id) && now-(h.ts||0) > 120000));
+      // 시트에 없는 기록(시트에서 지운 것, 시트와 연결 안 된 예전 기록)은 목록에서도 제거. 전송 대기중/방금 제출한 기록은 유지
+      state.history = state.history.filter(h=>!((h.synced || !h.id) && normEval(h.evaluatorName)===key && !ids.has(h.id) && now-(h.ts||0) > 120000));
       data.entries.forEach(e=>{
         const ex = state.history.find(h=>h.id===e.id);
         const ts = Date.parse((e.date||"") + "T12:00:00") || now;
@@ -675,7 +675,7 @@
     const root = document.getElementById("app-root");
     const done = answeredCount(), total = ITEMS.length, pct = Math.round(done/total*100);
     root.innerHTML = `
-      <div class="topbar"><div class="eyebrow">Parata Air · Cabin Crew · v3</div><h1>Cabin Crew CHECK LIST (실무 평가)</h1>
+      <div class="topbar"><div class="eyebrow">Parata Air · Cabin Crew</div><h1>Cabin Crew CHECK LIST (실무 평가)</h1>
       <div class="progress-row"><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
       <div class="progress-label">${done}/${total} 항목</div></div></div>
       <div class="tabs">
