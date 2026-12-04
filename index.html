@@ -229,7 +229,11 @@
   .lc-btn[data-v="PASS"].on{ background:#2E9E5B; border-color:#2E9E5B; color:#fff; }
   .lc-btn[data-v="FAIL"].on{ background:#C0392B; border-color:#C0392B; color:#fff; }
   .lc-row.lc-error{ outline:2px solid var(--bad); outline-offset:3px; border-radius:10px; }
-  .cs-btn{ flex:1; padding:12px 6px; border-radius:10px; border:1px solid var(--line); background:var(--paper); font-size:14px; font-weight:800; color:var(--muted); cursor:pointer; font-family:inherit; }
+  .consent-line{ display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; margin-bottom:10px; border:1px solid var(--line); border-radius:10px; background:var(--paper); }
+  .consent-label{ font-size:13px; font-weight:700; color:var(--ink,#222); }
+  .consent-btns{ display:flex; gap:6px; }
+  .cs-btn{ min-width:46px; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; font-size:12px; font-weight:800; color:var(--muted); cursor:pointer; font-family:inherit; }
+  .consent-line.lc-error{ outline:2px solid var(--bad); outline-offset:2px; }
   .cs-btn.on{ background:var(--navy); border-color:var(--navy); color:#fff; }
   .consent-btn{ display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:12px; margin-bottom:10px; border-radius:10px; border:1px solid var(--line); background:var(--paper); font-size:14px; font-weight:800; color:var(--ink); cursor:pointer; font-family:inherit; }
   .consent-btn .box{ flex-shrink:0; width:22px; height:22px; border-radius:6px; border:2px solid #9AA7B4; background:#fff; display:flex; align-items:center; justify-content:center; color:#fff; font-size:15px; line-height:1; }
@@ -614,8 +618,8 @@
       html += `</div>`;
     });
     html += `<div class="section"><div class="card"><h2>Overall Comment</h2>
-      <div class="field" style="margin-bottom:10px;"><label>피평가자 동의 여부 *</label>
-        <div class="lc-row ${state.consentError?'lc-error':''}" id="consent-row">${["Yes","No"].map(v=>`<button type="button" class="cs-btn ${state.consent===v?'on':''}" data-cs="${v}">${v}</button>`).join("")}</div></div>
+      <div class="consent-line ${state.consentError?'lc-error':''}" id="consent-row"><span class="consent-label">피평가자 동의 여부 *</span>
+        <span class="consent-btns">${["Yes","No"].map(v=>`<button type="button" class="cs-btn ${state.consent===v?'on':''}" data-cs="${v}">${v}</button>`).join("")}</span></div>
       <div class="lc-row ${state.lcError?'lc-error':''}" id="lc-card" style="margin-bottom:10px;">${["PASS","FAIL"].map(v=>`<button class="lc-btn ${state.overall===v?'on':''}" data-lc="${v}" data-v="${v}">${v}</button>`).join("")}</div>
       <textarea id="comments" rows="8" placeholder="종합 의견을 입력하세요">${escapeHtml(state.comments)}</textarea></div></div>`;
     return html;
