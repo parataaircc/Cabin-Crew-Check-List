@@ -2,7 +2,7 @@
 var SUMMARY_SHEET = 'CC 취합';   // 취합본 (엑셀로 볼 화면)
 var RAW_SHEET = 'CC 원본';       // 전체 원본 (모든 항목 답변 포함)
 
-var CODE_VERSION = "v5-삭제진단";
+var CODE_VERSION = "v6-정리";
 // 주소창에서 열면 버전이 보입니다. (새 버전 배포가 됐는지 확인용)
 // 삭제 테스트: 주소 뒤에 ?action=delete&id=<ID> 를 붙여 열면 삭제 결과(개수)가 표시됩니다.
 function doGet(e) {
@@ -235,4 +235,22 @@ function applyRawFormatting(sheet, itemCount) {
     SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo("PASS").setFontColor("#1E8E3E").setBold(true).setRanges([items, overall]).build()
   ];
   sheet.setConditionalFormatRules(rules);
+}
+
+
+// ---------- 기존 탭 정리 (탭을 지우지 않고 한 번만 실행) ----------
+// Apps Script 편집기에서 함수 선택창에 cleanupSheets 를 고르고 ▶ 실행 → 권한 허용
+// 하는 일: 원본/취합에서 '제출시각' 열 삭제, ID 열 숨김, 취합 탭을 원본 기준으로 다시 생성
+function cleanupSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  [RAW_SHEET, SUMMARY_SHEET].forEach(function (name) {
+    var sh = ss.getSheetByName(name);
+    if (!sh) return;
+    var c = findCol(sh, '제출시각');
+    while (c > 0) { sh.deleteColumn(c); c = findCol(sh, '제출시각'); }
+    hideIdColumn(sh);
+  });
+  rebuildSummary();
+  var s2 = ss.getSheetByName(SUMMARY_SHEET);
+  if (s2) hideIdColumn(s2);
 }
