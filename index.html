@@ -337,7 +337,7 @@
   });
 
   // ▼▼▼ 여기에 본인의 Apps Script 웹 앱 URL을 붙여넣으세요 ▼▼▼
-  const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwXoU11SXBvb1gCB2var61jMWxFd0j6p6NbViDEWvIjzQXKOoL88HoB8YC3DSjicsPx/exec";
+  const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzeFZsBg_hIApnGS9TIVjipANjWPfsb4ZUyyDZRolv7F1QYaFxyIq94Z3APwGta4ew9rg/exec";
   // ▲▲▲ 예: https://script.google.com/macros/s/AKfycb.../exec ▲▲▲
 
   const LS_HISTORY = "ccc_history_v1";
@@ -398,14 +398,14 @@
     if(state.syncing) return;
     state.syncing = true; if(state.tab==="history") render();
     try{
-      const res = await fetch(WEBHOOK_URL + "?action=list&evaluator=" + encodeURIComponent(ev));
+      const res = await fetch(WEBHOOK_URL + "?action=list&trainee=" + encodeURIComponent(ev));
       const data = await res.json();
       if(!data || !Array.isArray(data.entries)) throw new Error("bad");
       const ids = new Set(data.entries.map(e=>e.id));
       const key = normEval(ev);
       const now = Date.now();
       // 시트에 없는 기록(시트에서 지운 것, 시트와 연결 안 된 예전 기록)은 목록에서도 제거. 전송 대기중/방금 제출한 기록은 유지
-      state.history = state.history.filter(h=>!((h.synced || !h.id) && normEval(h.evaluatorName)===key && !ids.has(h.id) && now-(h.ts||0) > 120000));
+      state.history = state.history.filter(h=>!((h.synced || !h.id) && normEval(h.traineeName)===key && !ids.has(h.id) && now-(h.ts||0) > 120000));
       data.entries.forEach(e=>{
         const ex = state.history.find(h=>h.id===e.id);
         const ts = Date.parse((e.date||"") + "T12:00:00") || now;
@@ -642,13 +642,13 @@
     return html;
   }
   function syncBar(){
-    return `<div class="card" style="margin-bottom:10px;"><div class="field" style="margin-bottom:8px;"><label>이름 검색 — 비워두고 검색하면 전체 내역이 보여요 (최근 한 달, 시트에서도 가져와요)</label>
-      <input id="my-eval" value="${escapeHtml(state.myEval||"")}" placeholder="예: 김파랑A" /></div>
+    return `<div class="card" style="margin-bottom:10px;"><div class="field" style="margin-bottom:8px;"><label>피평가자 이름 검색 — 비워두고 검색하면 전체 내역이 보여요 (최근 한 달)</label>
+      <input id="my-eval" value="${escapeHtml(state.myEval||"")}" placeholder="예: 김크루A" /></div>
       <button type="button" id="sync-btn" class="copy-row-btn" style="width:100%;">${state.syncing?"검색 중…":"검색"}</button></div>`;
   }
   function renderHistory(){
     if(!state.history.length && !state.histFilter) return `<div class="section">${syncBar()}<div class="empty">아직 제출된 평가가 없어요.<br/>평가 탭에서 체크리스트를 작성해 제출해보세요.</div></div>`;
-    const list = state.histFilter ? state.history.filter(h=>normEval(h.evaluatorName)===normEval(state.histFilter)) : state.history;
+    const list = state.histFilter ? state.history.filter(h=>normEval(h.traineeName)===normEval(state.histFilter)) : state.history;
     if(!list.length) return `<div class="section">${syncBar()}<div class="empty">내역이 없습니다.</div></div>`;
     return `<div class="section">` + syncBar() + list.map(h=>`
       <div class="history-item" style="display:flex; gap:10px; align-items:stretch;">
