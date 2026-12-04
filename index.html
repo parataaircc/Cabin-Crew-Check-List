@@ -337,7 +337,7 @@
   });
 
   // ▼▼▼ 여기에 본인의 Apps Script 웹 앱 URL을 붙여넣으세요 ▼▼▼
-  const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyui_VSX6FQbJAZc1mOsVKJL1MfkrcdqqWnmedRsqVqX6HdmIRW3bAdQX5HMjGLUMZYiw/exec";
+  const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwXoU11SXBvb1gCB2var61jMWxFd0j6p6NbViDEWvIjzQXKOoL88HoB8YC3DSjicsPx/exec";
   // ▲▲▲ 예: https://script.google.com/macros/s/AKfycb.../exec ▲▲▲
 
   const LS_HISTORY = "ccc_history_v1";
@@ -390,12 +390,8 @@
   // ---- 평가자별 제출내역 연동 (구글 시트에서 불러오기) ----
   const LS_EVAL = LS_HISTORY.replace("history","myeval");
   function normEval(x){ return String(x||"").replace(/[\d\s()（）\-.]/g,"").toLowerCase(); }   // 이름만 비교 (사번·괄호·공백 무시)
-  function loadMyEval(){
-    let v = ""; try{ v = localStorage.getItem(LS_EVAL) || ""; }catch(e){}
-    if(!v){ const h = state.history.find(x=>x.evaluatorName); if(h) v = h.evaluatorName; }
-    state.myEval = v;
-  }
-  function saveMyEval(v){ state.myEval = v; try{ localStorage.setItem(LS_EVAL, v); }catch(e){} }
+  function loadMyEval(){ state.myEval = ""; }   // 자동 입력 없음
+  function saveMyEval(v){ state.myEval = v; }
   async function syncFromSheet(manual){
     const ev = (state.myEval||"").trim();
     if(!ev){ if(manual) showToast("이름을 입력해주세요"); return; }
@@ -537,7 +533,6 @@
       payload.synced = synced;
       state.history = state.history.filter(x=>x.id!==payload.id); state.history.unshift(payload);
       pruneOldHistory(); sortHistory(); saveHistory();
-      if(payload.evaluatorName) saveMyEval(payload.evaluatorName);
       if(state.currentDraftId){
         state.drafts = state.drafts.filter(d=>d.id!==state.currentDraftId); saveDrafts();
       }
@@ -646,8 +641,8 @@
     return html;
   }
   function syncBar(){
-    return `<div class="card" style="margin-bottom:10px;"><div class="field" style="margin-bottom:8px;"><label>내 이름 — 이름만 입력하면 어느 기기에서든 최근 한 달 내역이 보여요</label>
-      <input id="my-eval" value="${escapeHtml(state.myEval||"")}" placeholder="예: 김파랑" /></div>
+    return `<div class="card" style="margin-bottom:10px;"><div class="field" style="margin-bottom:8px;"><label>이름 검색 — 이름을 입력하고 불러오기를 누르면 최근 한 달 제출 내역을 시트에서 가져와요</label>
+      <input id="my-eval" value="${escapeHtml(state.myEval||"")}" placeholder="예: 김파랑A" /></div>
       <button type="button" id="sync-btn" class="copy-row-btn" style="width:100%;">${state.syncing?"불러오는 중…":"↻ 시트에서 불러오기"}</button></div>`;
   }
   function renderHistory(){
@@ -699,7 +694,6 @@
       state.tab = b.dataset.tab;
       if(state.tab==="history"){ pruneOldHistory(); sortHistory(); }
       render();
-      if(state.tab==="history") syncFromSheet(false);
     }));
     const me = document.getElementById("my-eval");
     if(me) me.addEventListener("input",()=>saveMyEval(me.value));
@@ -747,7 +741,7 @@
     root.querySelectorAll("[data-ts]").forEach(b=>b.addEventListener("click",()=>retrySubmission(parseFloat(b.dataset.ts))));
   }
 
-  loadLocal(); loadMyEval(); render(); if(state.myEval) syncFromSheet(false);
+  loadLocal(); loadMyEval(); render();
   if('serviceWorker' in navigator){
     window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
   }
